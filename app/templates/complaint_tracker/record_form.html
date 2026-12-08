@@ -283,7 +283,7 @@
                             <div class="field">
                                 <label class="label">ผู้เกี่ยวข้อง</label>
                                 <div class="control">
-                                    {{ form.participants(class='js-example-basic-multiple', multiple='multiple') }}
+                                    <select id="participants" name="participants" class="js-example-basic-multiple" multiple="multiple"></select>
                                 </div>
                             </div>
                         {% endif %}
@@ -374,8 +374,14 @@
         $('.js-example-basic-single').select2({
             width: '100%'
         });
-        $('.js-example-basic-multiple').select2({
+        $('#participants').select2({
             width: '100%',
+            placeholder: 'ค้นหารายชื่อผู้เกี่ยวข้อง',
+            ajax: {
+                url: "{{ url_for('comp_tracker.get_committee_staff') }}",
+                dataType: 'json',
+                delay: 250
+            }
         });
         document.querySelectorAll('[data-repair-text]').forEach((button) => {
             button.addEventListener('click', () => {
