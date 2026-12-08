@@ -1655,15 +1655,20 @@ def edit_invited(record_id=None, investigator_id=None, coordinator_id=None):
         if form.validate_on_submit():
             invites = []
             coordinators = []
-            for admin_id in form.invites.data:
-                admin = ComplaintAdmin.query.filter_by(staff_account=admin_id.id).first()
+            selected_accounts = []
+            for staff_id in request.form.getlist('invites'):
+                staff_account = StaffAccount.query.get(int(staff_id))
+                if staff_account:
+                    selected_accounts.append(staff_account)
+            for staff_account in selected_accounts:
+                admin = ComplaintAdmin.query.filter_by(staff_account=staff_account.id).first()
                 if admin:
                     investigator = ComplaintInvestigator(inviter_id=current_user.id, admin_id=admin.id,
                                                          record_id=record_id)
                     db.session.add(investigator)
                     invites.append(investigator)
                 else:
-                    coordinator = ComplaintCoordinator(coordinator_id=admin_id.id, record_id=record_id,
+                    coordinator = ComplaintCoordinator(coordinator_id=staff_account.id, record_id=record_id,
                                                        recorder_id=current_user.id)
                     db.session.add(coordinator)
                     coordinators.append(coordinator)
@@ -1683,18 +1688,20 @@ def edit_invited(record_id=None, investigator_id=None, coordinator_id=None):
             message = f'''มีการแจ้งปัญหามาในเรื่องของ{record.topic} โดยมีรายละเอียดปัญหาที่พบ ได้แก่ {record.desc}\n\n'''
             message += f'''กรุณาดำเนินการแก้ไขปัญหาตามที่ได้รับแจ้งจากผู้ใช้งาน\n\n\n'''
             message += f'''ลิงค์สำหรับดำเนินการแก้ไขปัญหา : {complaint_link}'''
-            if invites:
-                invited = [invite.admin.admin.email + '@mahidol.ac.th' for invite in invites]
-                send_mail(invited, title, message)
-            if coordinators:
-                cor = [coordinator.coordinator.email + '@mahidol.ac.th' for coordinator in coordinators]
-                send_mail(cor, title, message)
             if not current_app.debug:
+                if invites:
+                    invited = [invite.admin.admin.email + '@mahidol.ac.th' for invite in invites]
+                    send_mail(invited, title, message)
+                if coordinators:
+                    cor = [coordinator.coordinator.email + '@mahidol.ac.th' for coordinator in coordinators]
+                    send_mail(cor, title, message)
                 for invite in invites:
                     try:
                         line_bot_api.push_message(to=invite.admin.admin.line_id, messages=TextSendMessage(text=msg))
                     except LineBotApiError:
                         pass
+            else:
+                print('msg :', msg)
             flash('เพิ่มรายชื่อผู้เกี่ยวข้องสำเร็จ', 'success')
             resp = make_response(render_template('complaint_tracker/invite_template.html',
                                                  invites=invites, coordinators=coordinators))
