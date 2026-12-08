@@ -1703,7 +1703,7 @@ def edit_invited(record_id=None, investigator_id=None, coordinator_id=None):
             else:
                 print('msg :', msg, 'line_id : ', [invite.admin.admin.line_id for invite in invites])
                 print('message_cor :', message, 'email : ', [coordinator.coordinator.email for coordinator in coordinators])
-                print('message_cor :', message, 'email : ', [invite.admin.admin.email for invite in invites])
+                print('message_invited :', message, 'email : ', [invite.admin.admin.email for invite in invites])
             flash('เพิ่มรายชื่อผู้เกี่ยวข้องสำเร็จ', 'success')
             resp = make_response(render_template('complaint_tracker/invite_template.html',
                                                  invites=invites, coordinators=coordinators))
