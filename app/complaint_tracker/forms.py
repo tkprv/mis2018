@@ -7,6 +7,7 @@ from wtforms.validators import DataRequired, Optional
 from wtforms.widgets import TextInput
 from wtforms_alchemy import model_form_factory, QuerySelectField, QuerySelectMultipleField
 from app.complaint_tracker.models import *
+from app.staff.models import StaffAccount
 
 BaseModelForm = model_form_factory(FlaskForm)
 
@@ -85,8 +86,6 @@ def create_record_form(record_id, topic_id):
 class ComplaintInvestigatorForm(ModelForm):
     class Meta:
         model = ComplaintInvestigator
-
-    invites = QuerySelectMultipleField(query_factory=lambda: StaffAccount.get_active_accounts(), get_label='fullname')
 
 
 class ComplaintPerformanceReportForm(ModelForm):
