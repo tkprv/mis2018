@@ -54,6 +54,7 @@ class ComplaintRepairCompanyForm(ModelForm):
 
 
 def create_record_form(record_id, topic_id):
+
     class ComplaintRecordForm(ModelForm):
         class Meta:
             model = ComplaintRecord
@@ -67,8 +68,7 @@ def create_record_form(record_id, topic_id):
         if topic_id:
             subtopic = QuerySelectField('ด้านที่เกี่ยวข้อง', query_factory=lambda: ComplaintSubTopic.query.filter_by(topic_id=topic_id),
                                         allow_blank=True, blank_text='กรุณาเลือกด้านที่เกี่ยวข้อง', get_label='subtopic')
-            participants = QuerySelectMultipleField(query_factory=lambda: StaffAccount.query.filter(StaffAccount.personal_info.has(retired=False)).all(),
-                                                    get_label='fullname')
+
         type = QuerySelectField('ประเภท', query_factory=lambda: ComplaintType.query.all(), allow_blank=True,
                                 blank_text='กรุณาเลือกประเภท', get_label='type')
         tags = QuerySelectMultipleFieldAppendable('แท็กเรื่อง', query_factory=lambda: ComplaintTag.query.all(),
