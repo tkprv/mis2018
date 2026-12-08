@@ -1143,6 +1143,12 @@ def new_record(topic_id, room=None, procurement=None):
     if form.validate_on_submit():
         record = ComplaintRecord()
         form.populate_obj(record)
+        participants = []
+        for staff_id in request.form.getlist('participants'):
+            staff_account = StaffAccount.query.get(int(staff_id))
+            if staff_account:
+                participants.append(staff_account)
+        record.participants = participants
         issue_id = request.form.get('issue_id', type=int)
         if issue_id:
             record.issue_id = issue_id
