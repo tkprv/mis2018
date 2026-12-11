@@ -2149,8 +2149,28 @@ def admin_record_complaint_summary():
         if menu == t.code:
             topic.append(t.topic)
             code.append(t.code)
+    start_fiscal_date, end_fiscal_date = get_fiscal_date(datetime.today())
+    summary_query = db.session.query(ComplaintRecord.id).filter(
+        or_(
+            ComplaintRecord.created_at.between(start_fiscal_date, end_fiscal_date),
+            ComplaintRecord.closed_at.between(start_fiscal_date, end_fiscal_date)
+        )
+    )
+    summary_query = _apply_topic_code_filter(summary_query, code[0] if code else None)
+    total_count = summary_query.count()
+    completed_count = summary_query.join(
+        ComplaintStatus, ComplaintRecord.status_id == ComplaintStatus.id
+    ).filter(ComplaintStatus.code == 'completed').count()
+    summary_stats = {
+        'total': total_count,
+        'open': total_count - completed_count,
+        'completed': completed_count,
+        'completion_rate': round(completed_count / total_count * 100, 1) if total_count else 0,
+        'fiscal_year': end_fiscal_date.year + 543
+    }
     return render_template('complaint_tracker/admin_record_complaint_summary.html', menu=menu, code=' '.join(code),
                            topic=' '.join(topic), topics=topics,
+                           summary_stats=summary_stats,
                            can_send_summary=current_user.is_authenticated and admin_permission.can())
 
 
