@@ -2150,17 +2150,18 @@ def admin_record_complaint_summary():
             topic.append(t.topic)
             code.append(t.code)
     start_fiscal_date, end_fiscal_date = get_fiscal_date(datetime.today())
-    summary_query = db.session.query(ComplaintRecord.id).filter(
+    summary_query = db.session.query(ComplaintRecord.id).outerjoin(
+        ComplaintStatus, ComplaintRecord.status_id == ComplaintStatus.id
+    ).filter(
         or_(
             ComplaintRecord.created_at.between(start_fiscal_date, end_fiscal_date),
             ComplaintRecord.closed_at.between(start_fiscal_date, end_fiscal_date)
-        )
+        ),
+        or_(ComplaintStatus.code.is_(None), ComplaintStatus.code != 'cancelled')
     )
     summary_query = _apply_topic_code_filter(summary_query, code[0] if code else None)
     total_count = summary_query.count()
-    completed_count = summary_query.join(
-        ComplaintStatus, ComplaintRecord.status_id == ComplaintStatus.id
-    ).filter(ComplaintStatus.code == 'completed').count()
+    completed_count = summary_query.filter(ComplaintStatus.code == 'completed').count()
     summary_stats = {
         'total': total_count,
         'open': total_count - completed_count,
@@ -2168,9 +2169,51 @@ def admin_record_complaint_summary():
         'completion_rate': round(completed_count / total_count * 100, 1) if total_count else 0,
         'fiscal_year': end_fiscal_date.year + 543
     }
+    now = datetime.now(localtz)
+    open_records_query = db.session.query(ComplaintRecord).outerjoin(
+        ComplaintStatus, ComplaintRecord.status_id == ComplaintStatus.id
+    ).filter(
+        or_(
+            ComplaintStatus.code.is_(None),
+            and_(ComplaintStatus.code != 'completed', ComplaintStatus.code != 'cancelled')
+        )
+    )
+    open_records_query = _apply_topic_code_filter(open_records_query, code[0] if code else None)
+    backlog_total = open_records_query.count()
+    current_fiscal_backlog_count = summary_stats['open']
+    outside_fiscal_backlog_count = max(backlog_total - current_fiscal_backlog_count, 0)
+    record_load_options = (
+        joinedload(ComplaintRecord.status),
+        joinedload(ComplaintRecord.topic),
+        selectinload(ComplaintRecord.assignees)
+        .joinedload(ComplaintAssignee.assignee)
+        .joinedload(ComplaintAdmin.admin)
+    )
+    backlog_records = open_records_query.options(*record_load_options).order_by(
+        ComplaintRecord.created_at.asc(), ComplaintRecord.id.asc()
+    ).all()
+
+    today = now.date()
+    backlog_items = []
+    for record in backlog_records:
+        created_at = record.created_at.astimezone(localtz) if record.created_at and record.created_at.tzinfo else record.created_at
+        deadline = record.deadline.astimezone(localtz) if record.deadline and record.deadline.tzinfo else record.deadline
+        overdue_days = max((today - deadline.date()).days, 0) if deadline and deadline.date() < today else 0
+        assignee_names = [str(assignee.assignee) for assignee in record.assignees if assignee.assignee]
+        backlog_items.append({
+            'record': record,
+            'description': ' '.join(str(record.desc or '').split()),
+            'age_days': max((today - created_at.date()).days, 0) if created_at else 0,
+            'overdue_days': overdue_days,
+            'deadline_label': deadline.strftime('%d/%m/%Y') if deadline else None,
+            'assignees': ', '.join(assignee_names) if assignee_names else None
+        })
     return render_template('complaint_tracker/admin_record_complaint_summary.html', menu=menu, code=' '.join(code),
                            topic=' '.join(topic), topics=topics,
                            summary_stats=summary_stats,
+                           backlog_items=backlog_items, backlog_total=backlog_total,
+                           current_fiscal_backlog_count=current_fiscal_backlog_count,
+                           outside_fiscal_backlog_count=outside_fiscal_backlog_count,
                            can_send_summary=current_user.is_authenticated and admin_permission.can())
 
 
