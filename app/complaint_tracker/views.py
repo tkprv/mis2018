@@ -123,6 +123,43 @@ def get_fiscal_date(date):
     return start_fiscal_date, end_fiscal_date
 
 
+def _fiscal_year_end_for_date(value):
+    return value.year + (1 if value.month >= 10 else 0)
+
+
+def _fiscal_date_range(fiscal_year_end):
+    return (
+        localtz.localize(datetime(fiscal_year_end - 1, 10, 1)),
+        localtz.localize(datetime(fiscal_year_end, 9, 30, 23, 59, 59, 999999))
+    )
+
+
+def _available_complaint_fiscal_years():
+    local_created_at = func.timezone('Asia/Bangkok', ComplaintRecord.created_at)
+    date_parts = db.session.query(
+        func.extract('year', local_created_at).label('year'),
+        func.extract('month', local_created_at).label('month')
+    ).filter(
+        ComplaintRecord.created_at.isnot(None)
+    ).distinct().all()
+    return sorted({
+        int(row.year) + (1 if int(row.month) >= 10 else 0)
+        for row in date_parts
+    }, reverse=True)
+
+
+def _selected_complaint_fiscal_year(available_years=None):
+    if available_years is None:
+        available_years = _available_complaint_fiscal_years()
+    current_fiscal_year = _fiscal_year_end_for_date(datetime.now(localtz))
+    requested_fiscal_year = request.args.get('fiscal_year', type=int)
+    if requested_fiscal_year in available_years:
+        return requested_fiscal_year
+    if current_fiscal_year in available_years:
+        return current_fiscal_year
+    return available_years[0] if available_years else current_fiscal_year
+
+
 def _apply_topic_code_filter(query, code):
     if code and code != 'null':
         return query.join(ComplaintTopic, ComplaintRecord.topic_id == ComplaintTopic.id).filter(ComplaintTopic.code == code)
@@ -131,10 +168,11 @@ def _apply_topic_code_filter(query, code):
 
 def _build_calendar_chart_json(date_column, status_code=None, include_unset_status=False, code=None):
     description = {'date': ('date', 'Day'), 'heads': ('number', 'heads')}
-    start_fiscal_date, end_fiscal_date = get_fiscal_date(datetime.today())
+    selected_fiscal_year = _selected_complaint_fiscal_year()
+    start_fiscal_date, end_fiscal_date = _fiscal_date_range(selected_fiscal_year)
 
     query = db.session.query(
-        func.date(date_column).label('record_date'),
+        func.date(func.timezone('Asia/Bangkok', date_column)).label('record_date'),
         func.count(ComplaintRecord.id).label('heads')
     ).filter(date_column.between(start_fiscal_date, end_fiscal_date))
 
@@ -2142,6 +2180,8 @@ def view_record_complaint_for_admin(record_id):
 @login_required
 def admin_record_complaint_summary():
     menu = request.args.get('menu')
+    fiscal_year_options = _available_complaint_fiscal_years()
+    selected_fiscal_year = _selected_complaint_fiscal_year(fiscal_year_options)
     topics = ComplaintTopic.query.filter(ComplaintTopic.code != 'misc')
     code = []
     topic = []
@@ -2149,14 +2189,11 @@ def admin_record_complaint_summary():
         if menu == t.code:
             topic.append(t.topic)
             code.append(t.code)
-    start_fiscal_date, end_fiscal_date = get_fiscal_date(datetime.today())
+    start_fiscal_date, end_fiscal_date = _fiscal_date_range(selected_fiscal_year)
     summary_query = db.session.query(ComplaintRecord.id).outerjoin(
         ComplaintStatus, ComplaintRecord.status_id == ComplaintStatus.id
     ).filter(
-        or_(
-            ComplaintRecord.created_at.between(start_fiscal_date, end_fiscal_date),
-            ComplaintRecord.closed_at.between(start_fiscal_date, end_fiscal_date)
-        ),
+        ComplaintRecord.created_at.between(start_fiscal_date, end_fiscal_date),
         or_(ComplaintStatus.code.is_(None), ComplaintStatus.code != 'cancelled')
     )
     summary_query = _apply_topic_code_filter(summary_query, code[0] if code else None)
@@ -2167,7 +2204,7 @@ def admin_record_complaint_summary():
         'open': total_count - completed_count,
         'completed': completed_count,
         'completion_rate': round(completed_count / total_count * 100, 1) if total_count else 0,
-        'fiscal_year': end_fiscal_date.year + 543
+        'fiscal_year': selected_fiscal_year + 543
     }
     now = datetime.now(localtz)
     open_records_query = db.session.query(ComplaintRecord).outerjoin(
@@ -2210,6 +2247,8 @@ def admin_record_complaint_summary():
         })
     return render_template('complaint_tracker/admin_record_complaint_summary.html', menu=menu, code=' '.join(code),
                            topic=' '.join(topic), topics=topics,
+                           fiscal_year_options=fiscal_year_options,
+                           selected_fiscal_year=selected_fiscal_year,
                            summary_stats=summary_stats,
                            backlog_items=backlog_items, backlog_total=backlog_total,
                            current_fiscal_backlog_count=current_fiscal_backlog_count,
@@ -3900,7 +3939,7 @@ def get_progress_record_complaint():
 def get_success_record_complaint():
     code = request.args.get('code')
     return _build_calendar_chart_json(
-        ComplaintRecord.closed_at,
+        ComplaintRecord.created_at,
         status_code='completed',
         code=code
     )
@@ -3911,15 +3950,13 @@ def get_success_record_complaint():
 def get_pie_chart_for_record_complaint():
     code = request.args.get('code')
     description = {'status': ("string", "Status"), 'heads': ("number", "heads")}
-    start_fiscal_date, end_fiscal_date = get_fiscal_date(datetime.today())
+    selected_fiscal_year = _selected_complaint_fiscal_year()
+    start_fiscal_date, end_fiscal_date = _fiscal_date_range(selected_fiscal_year)
     query = db.session.query(
         ComplaintStatus.status.label('status'),
         func.count(ComplaintRecord.id).label('heads')
     ).outerjoin(ComplaintStatus, ComplaintRecord.status_id == ComplaintStatus.id).filter(
-        or_(
-            ComplaintRecord.closed_at.between(start_fiscal_date, end_fiscal_date),
-            ComplaintRecord.created_at.between(start_fiscal_date, end_fiscal_date)
-        )
+        ComplaintRecord.created_at.between(start_fiscal_date, end_fiscal_date)
     )
     query = _apply_topic_code_filter(query, code)
     rows = query.group_by(ComplaintStatus.status).all()
@@ -3939,18 +3976,19 @@ def get_pie_chart_for_record_complaint():
 @login_required
 def get_bar_chart_for_record_complaint():
     code = request.args.get('code')
-    start_fiscal_date, end_fiscal_date = get_fiscal_date(datetime.today())
-    month_expr = func.date_trunc('month', ComplaintRecord.created_at)
+    selected_fiscal_year = _selected_complaint_fiscal_year()
+    start_fiscal_date, end_fiscal_date = _fiscal_date_range(selected_fiscal_year)
+    month_expr = func.date_trunc(
+        'month',
+        func.timezone('Asia/Bangkok', ComplaintRecord.created_at)
+    )
 
     query = db.session.query(
         month_expr.label('month_start'),
         ComplaintStatus.status.label('status'),
         func.count(ComplaintRecord.id).label('heads')
     ).outerjoin(ComplaintStatus, ComplaintRecord.status_id == ComplaintStatus.id).filter(
-        or_(
-            ComplaintRecord.closed_at.between(start_fiscal_date, end_fiscal_date),
-            ComplaintRecord.created_at.between(start_fiscal_date, end_fiscal_date)
-        )
+        ComplaintRecord.created_at.between(start_fiscal_date, end_fiscal_date)
     )
     query = _apply_topic_code_filter(query, code)
     rows = query.group_by('month_start', ComplaintStatus.status).order_by('month_start').all()
@@ -4014,7 +4052,8 @@ def get_tag_bar_chart_for_record_complaint():
 def get_unfinished_repair_approval_chart():
     code = request.args.get('code')
     description = {'status': ('string', 'Status'), 'heads': ('number', 'heads')}
-    start_fiscal_date, end_fiscal_date = get_fiscal_date(datetime.today())
+    selected_fiscal_year = _selected_complaint_fiscal_year()
+    start_fiscal_date, end_fiscal_date = _fiscal_date_range(selected_fiscal_year)
 
     query = db.session.query(
         ComplaintStatus.status.label('status'),
