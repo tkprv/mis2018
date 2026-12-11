@@ -50,6 +50,16 @@
         }
         .complaint-summary .summary-heading .title { margin-bottom: .3rem; color: #172554; }
         .complaint-summary .summary-description { margin: 0; color: var(--summary-muted); }
+        .complaint-summary .summary-fiscal-filter {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: .65rem;
+            margin: -.5rem 0 1rem;
+            color: #475569;
+            font-weight: 600;
+        }
+        .complaint-summary .summary-fiscal-filter select { min-width: 170px; }
         .complaint-summary .summary-metrics {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -331,6 +341,22 @@
                     </div>
                 {% endif %}
             </header>
+            <form class="summary-fiscal-filter" method="get"
+                  action="{{ url_for('comp_tracker.admin_record_complaint_summary') }}">
+                {% if menu %}<input type="hidden" name="menu" value="{{ menu }}">{% endif %}
+                <label for="fiscal_year">ปีงบประมาณ</label>
+                <div class="select">
+                    <select id="fiscal_year" name="fiscal_year" onchange="this.form.submit()">
+                        {% for fiscal_year in fiscal_year_options %}
+                            <option value="{{ fiscal_year }}" {% if fiscal_year == selected_fiscal_year %}selected{% endif %}>
+                                {{ fiscal_year + 543 }}
+                            </option>
+                        {% else %}
+                            <option value="{{ selected_fiscal_year }}" selected>ไม่พบปีงบประมาณในข้อมูล</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </form>
             <section class="summary-metrics" aria-label="สรุปตัวเลขการแจ้งปัญหา">
                 <article class="summary-metric-card">
                     <p class="summary-metric-label">รายการทั้งหมด</p>
@@ -499,7 +525,7 @@
 
             function drawChart() {
                 var jsonData = $.ajax({
-                    url: "{{ url_for('comp_tracker.get_tag_bar_chart_for_record_complaint') }}",
+                    url: "{{ url_for('comp_tracker.get_tag_bar_chart_for_record_complaint') }}?fiscal_year={{ selected_fiscal_year }}",
                     dataType: "json",
                     async: false,
                 }).responseText;
@@ -541,7 +567,7 @@
 
                 calendars.forEach(function (item) {
                     var jsonData = $.ajax({
-                        url: item.url + '?code=' + calendarCode,
+                        url: item.url + '?code=' + calendarCode + '&fiscal_year={{ selected_fiscal_year }}',
                         dataType: 'json',
                         async: false
                     }).responseText;
@@ -582,7 +608,7 @@
 
             function drawChart() {
                 var jsonData = $.ajax({
-                    url: "{{ url_for('comp_tracker.get_pie_chart_for_record_complaint') }}?code=" + code,
+                    url: "{{ url_for('comp_tracker.get_pie_chart_for_record_complaint') }}?code=" + code + "&fiscal_year={{ selected_fiscal_year }}",
                     dataType: "json",
                     async: false,
                 }).responseText;
@@ -630,7 +656,7 @@
 
             function drawChart() {
                 var jsonData = $.ajax({
-                    url: "{{ url_for('comp_tracker.get_bar_chart_for_record_complaint') }}?code=" + code,
+                    url: "{{ url_for('comp_tracker.get_bar_chart_for_record_complaint') }}?code=" + code + "&fiscal_year={{ selected_fiscal_year }}",
                     dataType: "json",
                     async: false,
                 }).responseText;
@@ -692,7 +718,7 @@
 
             function drawChart() {
                 var jsonData = $.ajax({
-                    url: "{{ url_for('comp_tracker.get_unfinished_repair_approval_chart') }}?code=" + code,
+                    url: "{{ url_for('comp_tracker.get_unfinished_repair_approval_chart') }}?code=" + code + "&fiscal_year={{ selected_fiscal_year }}",
                     dataType: "json",
                     async: false,
                 }).responseText;
