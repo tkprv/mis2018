@@ -48,6 +48,42 @@
         }
         .complaint-summary .summary-heading .title { margin-bottom: .3rem; color: #172554; }
         .complaint-summary .summary-description { margin: 0; color: var(--summary-muted); }
+        .complaint-summary .summary-metrics {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .complaint-summary .summary-metric-card {
+            min-width: 0;
+            padding: 1.05rem 1.2rem;
+            background: #fff;
+            border: 1px solid var(--summary-border);
+            border-top: 3px solid #2563eb;
+            border-radius: 14px;
+            box-shadow: 0 5px 18px rgba(15, 23, 42, .04);
+        }
+        .complaint-summary .summary-metric-card--open { border-top-color: #dc2626; }
+        .complaint-summary .summary-metric-card--completed { border-top-color: #059669; }
+        .complaint-summary .summary-metric-card--rate { border-top-color: #7c3aed; }
+        .complaint-summary .summary-metric-label {
+            margin: 0 0 .45rem;
+            color: var(--summary-muted);
+            font-size: .9rem;
+            font-weight: 600;
+        }
+        .complaint-summary .summary-metric-value {
+            color: #172554;
+            font-size: 2rem;
+            font-weight: 700;
+            line-height: 1.1;
+            font-variant-numeric: tabular-nums;
+        }
+        .complaint-summary .summary-metric-note {
+            margin: .4rem 0 0;
+            color: #94a3b8;
+            font-size: .78rem;
+        }
         .complaint-summary .summary-actions {
             display: flex;
             flex-wrap: wrap;
@@ -89,6 +125,54 @@
             color: #1e3a8a;
             border-bottom: 1px solid #e8eef7;
         }
+        .complaint-summary .summary-backlog-heading {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+        .complaint-summary .summary-backlog-heading .subtitle { margin-bottom: 1rem; }
+        .complaint-summary .summary-backlog-count {
+            color: var(--summary-muted);
+            font-size: .85rem;
+            white-space: nowrap;
+        }
+        .complaint-summary .summary-backlog-table { min-width: 720px; }
+        .complaint-summary .summary-backlog-table th {
+            color: #64748b;
+            font-size: .82rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .complaint-summary .summary-backlog-table td { vertical-align: middle; }
+        .complaint-summary .summary-backlog-link { color: #1d4ed8; font-weight: 600; }
+        .complaint-summary .summary-backlog-link:hover { color: #1e40af; text-decoration: underline; }
+        .complaint-summary .summary-backlog-detail {
+            display: block;
+            margin-top: .2rem;
+            color: #94a3b8;
+            font-size: .78rem;
+        }
+        .complaint-summary .summary-backlog-pill {
+            display: inline-block;
+            padding: .2rem .55rem;
+            color: #475569;
+            background: #f1f5f9;
+            border-radius: 999px;
+            font-size: .78rem;
+            white-space: nowrap;
+        }
+        .complaint-summary .summary-backlog-pill--overdue {
+            color: #b91c1c;
+            background: #fee2e2;
+            font-weight: 700;
+        }
+        .complaint-summary .summary-backlog-empty {
+            margin: 0;
+            padding: 1.5rem 1rem;
+            color: var(--summary-muted);
+            text-align: center;
+        }
         .complaint-summary .summary-chart-card hr { margin: 1.5rem 0; background: #e8eef7; }
         .complaint-summary .summary-chart, .complaint-summary #tag_bar_chart {
             max-width: 100%;
@@ -114,6 +198,9 @@
             .complaint-summary .summary-sidebar .menu-list li { display: contents; }
             .complaint-summary .summary-sidebar .menu-list a { margin: 0; }
         }
+        @media (max-width: 760px) {
+            .complaint-summary .summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+        }
         @media (max-width: 600px) {
             .complaint-summary.section { padding: 1rem .75rem; }
             .complaint-summary .summary-header, .complaint-summary .summary-chart-card { padding: 1rem; }
@@ -122,6 +209,10 @@
             .complaint-summary .summary-actions { width: 100%; flex-direction: column; }
             .complaint-summary .summary-actions form, .complaint-summary .summary-actions .button { width: 100%; }
             .complaint-summary .summary-calendar-card { display: block; }
+            .complaint-summary .summary-backlog-heading { align-items: flex-start; flex-direction: column; gap: 0; }
+        }
+        @media (max-width: 380px) {
+            .complaint-summary .summary-metrics { grid-template-columns: 1fr; }
         }
     </style>
 {% endblock %}
@@ -170,6 +261,28 @@
                     </div>
                 {% endif %}
             </header>
+            <section class="summary-metrics" aria-label="สรุปตัวเลขการแจ้งปัญหา">
+                <article class="summary-metric-card">
+                    <p class="summary-metric-label">รายการทั้งหมด</p>
+                    <div class="summary-metric-value">{{ summary_stats.total }}</div>
+                    <p class="summary-metric-note">ปีงบประมาณ {{ summary_stats.fiscal_year }}</p>
+                </article>
+                <article class="summary-metric-card summary-metric-card--open">
+                    <p class="summary-metric-label">ยังไม่ปิด</p>
+                    <div class="summary-metric-value">{{ summary_stats.open }}</div>
+                    <p class="summary-metric-note">รวมรายการที่ยังไม่ดำเนินการ</p>
+                </article>
+                <article class="summary-metric-card summary-metric-card--completed">
+                    <p class="summary-metric-label">ดำเนินการแล้ว</p>
+                    <div class="summary-metric-value">{{ summary_stats.completed }}</div>
+                    <p class="summary-metric-note">รวมรายการที่ปิดแล้ว</p>
+                </article>
+                <article class="summary-metric-card summary-metric-card--rate">
+                    <p class="summary-metric-label">อัตราดำเนินการเสร็จ</p>
+                    <div class="summary-metric-value">{{ '%.1f'|format(summary_stats.completion_rate) }}%</div>
+                    <p class="summary-metric-note">เทียบกับรายการทั้งหมด</p>
+                </article>
+            </section>
             <div class="columns is-variable is-5 summary-layout">
                 {% set topics = topics %}
                 {% include 'complaint_tracker/conclusion_menu.html' %}
